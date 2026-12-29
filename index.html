@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Attendance Monitoring System</title>
+<style>
+:root{--bg:#eef3f1;--card:#fff;--ink:#17302b;--line:#c5d5d0;--main:#0f6b57;--no:#b3362c;--late:#8a5d00}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Verdana,sans-serif}
+header{background:var(--main);color:#fff;padding:20px}
+main,header div{max-width:760px;margin:auto}
+main{padding:16px}
+h1{margin:0;font-size:1.5rem}
+input,button{font:inherit;padding:8px 12px;border:1px solid var(--line);border-radius:4px}
+button{background:var(--card);color:var(--ink);cursor:pointer}
+form{display:flex;gap:8px;margin:12px 0}
+form input{flex:1;min-width:0}
+.primary,button.on{background:var(--main);color:#fff}
+button.on.Absent{background:var(--no)}
+button.on.Late{background:var(--late)}
+table{width:100%;border-collapse:collapse;background:var(--card)}
+td{padding:10px;border-bottom:1px solid var(--line)}
+td:last-child{text-align:right}
+td button{margin:2px}
+#summary{font-weight:bold}
+</style>
+</head>
+<body>
+<header><div><h1>Attendance Monitoring System</h1>IT213 Platform Technologies</div></header>
+<main>
+<label>Date <input type="date" id="date"></label>
+<form id="form">
+<input id="name" placeholder="Student name" aria-label="Student name" required maxlength="60">
+<button class="primary">Add student</button>
+</form>
+<p id="summary"></p>
+<table><tbody id="list"></tbody></table>
+<p><button id="export">Download CSV</button></p>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const STATUSES = ['Present','Late','Absent'];
+let data = {students:[], records:{}};
+try { data = JSON.parse(localStorage.getItem('attendance')) || data; } catch(e) {}
+const save = () => { try { localStorage.setItem('attendance', JSON.stringify(data)); } catch(e) {} };
+const now = new Date();
+$('date').value = new Date(now - now.getTimezoneOffset()*60000).toISOString().slice(0,10);
+
+function el(tag, text, onclick){
+  const e = document.createElement(tag);
+  e.textContent = text;
+  if (onclick) e.onclick = onclick;
+  return e;
+}
+function render(){
+  const day = data.records[$('date').value] || {};
+  $('list').replaceChildren(...data.students.map(s => {
+    const row = el('tr',''), actions = el('td','');
+    STATUSES.forEach(st => {
+      const b = el('button', st, () => {
+        (data.records[$('date').value] ||= {})[s.id] = st; save(); render();
+      });
+      if (day[s.id] === st) b.className = 'on ' + st;
+      actions.append(b);
+    });
+    actions.append(el('button','Remove', () => {
+      if (!confirm('Remove ' + s.name + '?')) return;
+      data.students = data.students.filter(x => x.id !== s.id); save(); render();
+    }));
+    row.append(el('td', s.name), actions);
+    return row;
+  }));
+  $('summary').textContent = data.students.length
+    ? STATUSES.map(st => st + ': ' + data.students.filter(s => day[s.id] === st).length).join(', ') + ', Total: ' + data.students.length
+    : 'No students yet. Add one above.';
+}
+$('form').onsubmit = e => {
+  e.preventDefault();
+  const name = $('name').value.trim();
+  if (!name) return;
+  data.students.push({id: Date.now(), name}); save(); $('form').reset(); render();
+};
+$('date').onchange = render;
+$('export').onclick = () => {
+  const day = data.records[$('date').value] || {};
+  const rows = [['Name','Status'], ...data.students.map(s => [s.name, day[s.id] || 'Unmarked'])];
+  const csv = rows.map(r => r.map(v => '"' + v.replace(/"/g,'""') + '"').join(',')).join('\n');
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([csv], {type:'text/csv'}));
+  a.download = 'attendance-' + $('date').value + '.csv';
+  a.click();
+};
+render();
+</script>
+</body>
+</html>
