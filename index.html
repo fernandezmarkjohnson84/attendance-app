@@ -5,93 +5,150 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Attendance Monitoring System</title>
 <style>
-:root{--bg:#eef3f1;--card:#fff;--ink:#17302b;--line:#c5d5d0;--main:#0f6b57;--no:#b3362c;--late:#8a5d00}
 *{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Verdana,sans-serif}
-header{background:var(--main);color:#fff;padding:20px}
-main,header div{max-width:760px;margin:auto}
-main{padding:16px}
-h1{margin:0;font-size:1.5rem}
-input,button{font:inherit;padding:8px 12px;border:1px solid var(--line);border-radius:4px}
-button{background:var(--card);color:var(--ink);cursor:pointer}
-form{display:flex;gap:8px;margin:12px 0}
-form input{flex:1;min-width:0}
-.primary,button.on{background:var(--main);color:#fff}
-button.on.Absent{background:var(--no)}
-button.on.Late{background:var(--late)}
-table{width:100%;border-collapse:collapse;background:var(--card)}
-td{padding:10px;border-bottom:1px solid var(--line)}
+[hidden]{display:none!important}
+body{margin:0;min-height:100vh;color:#eef0ff;font:15px/1.5 "Segoe UI",Verdana,sans-serif;background:linear-gradient(135deg,#171442,#31206b 55%,#0e4d64)}
+.box,.card{background:#ffffff14;border:1px solid #ffffff2b;border-radius:14px;padding:20px}
+.box{max-width:360px;margin:8vh auto}
+input,button{font:inherit;border-radius:8px;border:1px solid #ffffff3d;padding:9px 12px}
+input{width:100%;margin:5px 0;background:#0f0d2e;color:#fff}
+button{background:#ffffff12;color:#fff;cursor:pointer}
+.main{background:#5ee6c5;color:#08251f;font-weight:600;border:0}
+.box .main{width:100%;margin:8px 0}
+.link{background:none;border:0;color:#9fe9ff;text-decoration:underline;padding:4px}
+.wrap{max-width:860px;margin:auto;padding:16px}
+header{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:12px;margin:14px 0}
+.stats b{display:block;font-size:2rem}
+.bar{height:12px;background:#ffffff1f;border-radius:9px;overflow:hidden;margin:6px 0 14px}
+.bar div{height:100%;background:#5ee6c5}
+form.add{display:flex;gap:8px}
+table{width:100%;border-collapse:collapse}
+td{padding:8px 4px;border-bottom:1px solid #ffffff24}
 td:last-child{text-align:right}
-td button{margin:2px}
-#summary{font-weight:bold}
+td button{margin:2px;padding:5px 10px}
+.Present{background:#19a974}.Late{background:#c58a00}.Absent{background:#d6455d}
 </style>
 </head>
 <body>
-<header><div><h1>Attendance Monitoring System</h1>IT213 Platform Technologies</div></header>
-<main>
-<label>Date <input type="date" id="date"></label>
-<form id="form">
-<input id="name" placeholder="Student name" aria-label="Student name" required maxlength="60">
-<button class="primary">Add student</button>
+<div id="auth" class="box">
+<h2 id="title"></h2>
+<form id="authForm">
+<input id="user" placeholder="Username" required>
+<input id="answer" placeholder="Security answer: your favorite food">
+<input id="pass" type="password" required minlength="4">
+<button class="main" id="go"></button>
 </form>
-<p id="summary"></p>
+<p id="msg" role="status"></p>
+<button class="link" id="toLogin">Log in</button>
+<button class="link" id="toSignup">Create account</button>
+<button class="link" id="toForgot">Forgot password</button>
+</div>
+
+<div id="app" class="wrap" hidden>
+<header><div><h2>Attendance dashboard</h2><span id="who"></span></div><button id="logout">Log out</button></header>
+<div class="stats" id="stats"></div>
+<span id="rate"></span>
+<div class="bar"><div id="fill"></div></div>
+<div class="card">
+<label>Date <input type="date" id="date"></label>
+<form class="add" id="addForm"><input id="name" placeholder="Student name" required maxlength="60"><button class="main">Add</button></form>
 <table><tbody id="list"></tbody></table>
 <p><button id="export">Download CSV</button></p>
-</main>
+</div>
+</div>
 <script>
 const $ = id => document.getElementById(id);
 const STATUSES = ['Present','Late','Absent'];
-let data = {students:[], records:{}};
-try { data = JSON.parse(localStorage.getItem('attendance')) || data; } catch(e) {}
-const save = () => { try { localStorage.setItem('attendance', JSON.stringify(data)); } catch(e) {} };
+const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) || d; } catch(e) { return d; } };
+const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch(e) {} };
+const users = load('users', {});
+const data = load('attendance', {students:[], records:{}});
+// Demo-only scramble, not real security
+const hash = t => [...t].reduce((h,c) => (h*31 + c.charCodeAt(0)) | 0, 7);
+let mode, current;
+
+function show(m, note){
+  mode = m;
+  $('title').textContent = {login:'Welcome back', signup:'Create account', forgot:'Reset password'}[m];
+  $('go').textContent = {login:'Log in', signup:'Create account', forgot:'Save new password'}[m];
+  $('pass').placeholder = m === 'forgot' ? 'New password' : 'Password';
+  $('answer').hidden = m === 'login';
+  $('answer').required = m !== 'login';
+  $('authForm').reset();
+  $('msg').textContent = note || '';
+}
+$('toLogin').onclick = () => show('login');
+$('toSignup').onclick = () => show('signup');
+$('toForgot').onclick = () => show('forgot');
+
+$('authForm').onsubmit = e => {
+  e.preventDefault();
+  const name = $('user').value.trim().toLowerCase(), pass = hash($('pass').value);
+  const answer = hash($('answer').value.trim().toLowerCase());
+  const u = Object.hasOwn(users, name) ? users[name] : null;
+  if (mode === 'signup') {
+    if (!name || u) return $('msg').textContent = 'Choose a different username.';
+    users[name] = {pass, answer}; save('users', users); show('login', 'Account created. Log in now.');
+  } else if (mode === 'forgot') {
+    if (!u || u.answer !== answer) return $('msg').textContent = 'Username or answer is wrong.';
+    u.pass = pass; save('users', users); show('login', 'Password changed. Log in now.');
+  } else {
+    if (!u || u.pass !== pass) return $('msg').textContent = 'Wrong username or password.';
+    current = name; $('auth').hidden = true; $('app').hidden = false;
+    $('who').textContent = 'Signed in as ' + name; render();
+  }
+};
+$('logout').onclick = () => { $('app').hidden = true; $('auth').hidden = false; show('login'); };
+
 const now = new Date();
 $('date').value = new Date(now - now.getTimezoneOffset()*60000).toISOString().slice(0,10);
+const el = (tag, text, onclick) => Object.assign(document.createElement(tag), {textContent:text, onclick});
 
-function el(tag, text, onclick){
-  const e = document.createElement(tag);
-  e.textContent = text;
-  if (onclick) e.onclick = onclick;
-  return e;
-}
 function render(){
-  const day = data.records[$('date').value] || {};
+  const date = $('date').value, day = data.records[date] || {};
+  const count = st => data.students.filter(s => day[s.id] === st).length;
+  $('stats').replaceChildren(...['Total', ...STATUSES].map(k => {
+    const c = el('div', k); c.className = 'card';
+    c.prepend(el('b', k === 'Total' ? data.students.length : count(k)));
+    return c;
+  }));
+  const pct = data.students.length ? Math.round((count('Present') + count('Late')) / data.students.length * 100) : 0;
+  $('rate').textContent = 'Attendance rate: ' + pct + '%';
+  $('fill').style.width = pct + '%';
   $('list').replaceChildren(...data.students.map(s => {
     const row = el('tr',''), actions = el('td','');
     STATUSES.forEach(st => {
       const b = el('button', st, () => {
-        (data.records[$('date').value] ||= {})[s.id] = st; save(); render();
+        (data.records[date] ||= {})[s.id] = st; save('attendance', data); render();
       });
-      if (day[s.id] === st) b.className = 'on ' + st;
+      if (day[s.id] === st) b.className = st;
       actions.append(b);
     });
     actions.append(el('button','Remove', () => {
       if (!confirm('Remove ' + s.name + '?')) return;
-      data.students = data.students.filter(x => x.id !== s.id); save(); render();
+      data.students = data.students.filter(x => x.id !== s.id); save('attendance', data); render();
     }));
     row.append(el('td', s.name), actions);
     return row;
   }));
-  $('summary').textContent = data.students.length
-    ? STATUSES.map(st => st + ': ' + data.students.filter(s => day[s.id] === st).length).join(', ') + ', Total: ' + data.students.length
-    : 'No students yet. Add one above.';
 }
-$('form').onsubmit = e => {
+$('addForm').onsubmit = e => {
   e.preventDefault();
   const name = $('name').value.trim();
   if (!name) return;
-  data.students.push({id: Date.now(), name}); save(); $('form').reset(); render();
+  data.students.push({id: Date.now(), name}); save('attendance', data); $('addForm').reset(); render();
 };
 $('date').onchange = render;
 $('export').onclick = () => {
   const day = data.records[$('date').value] || {};
   const rows = [['Name','Status'], ...data.students.map(s => [s.name, day[s.id] || 'Unmarked'])];
-  const csv = rows.map(r => r.map(v => '"' + v.replace(/"/g,'""') + '"').join(',')).join('\n');
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([csv], {type:'text/csv'}));
+  const a = el('a','');
+  a.href = URL.createObjectURL(new Blob([rows.map(r => r.map(v => '"' + v.replace(/"/g,'""') + '"').join(',')).join('\n')], {type:'text/csv'}));
   a.download = 'attendance-' + $('date').value + '.csv';
   a.click();
 };
-render();
+show('login');
 </script>
 </body>
 </html>
